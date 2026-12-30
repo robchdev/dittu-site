@@ -11,6 +11,22 @@ function control(label,name,value='',options={}){
  if(options.checkbox){labelEl.className='consent';labelEl.prepend(input);form.append(labelEl);}else form.append(labelEl,input);
  return input;
 }
+function ingredientRow(container,raw=''){
+ const match=raw.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(g|kg|ml|l|pz|cucchiai?|cucchiaini?)$/i);
+ const row=el('div');row.className='ingredient-row';
+ const name=el('input');name.required=true;name.className='ingredient-name';name.placeholder='Ingrediente';name.setAttribute('aria-label','Ingrediente');name.value=match?match[1]:raw;
+ const amount=el('input');amount.type='number';amount.min='0';amount.max='1000000';amount.step='any';amount.className='ingredient-amount';amount.placeholder='Quantità';amount.setAttribute('aria-label','Quantità');amount.value=match?match[2].replace(',','.'):'';
+ const unit=el('input');unit.required=true;unit.className='ingredient-unit';unit.placeholder='g, ml, q.b.';unit.setAttribute('aria-label','Unità di misura');unit.value=match?match[3]:'';
+ const remove=el('button','Togli');remove.type='button';remove.onclick=()=>{if(container.children.length>1)row.remove();else{name.value=amount.value=unit.value=''}};
+ row.append(name,amount,unit,remove);container.append(row);
+}
+function ingredients(raw){
+ const legend=el('p','Ingredienti e quantità');const hint=el('p','Controlla ogni ingrediente, correggi quantità e unità. Se va a piacere, lascia la quantità vuota e scrivi q.b.');hint.className='hint';
+ const rows=el('div');rows.id='ingredient-rows';const lines=raw.split('\n').map(s=>s.trim()).filter(Boolean);
+ for(const line of lines.length?lines:[''])ingredientRow(rows,line);
+ const add=el('button','+ Aggiungi ingrediente');add.type='button';add.onclick=()=>ingredientRow(rows);
+ form.append(legend,hint,rows,add);
+}
 function buttons(){
  const approve=el('button','Approva e pubblica');approve.className='button';approve.type='submit';const reject=el('button','Rifiuta proposta');reject.type='button';reject.onclick=()=>decision('reject');form.append(approve,reject);
 }
@@ -32,7 +48,7 @@ function select(item){
   control('Porzioni','porzioni','',{number:true,min:1,max:20,required:true});
   for(const [name,label] of [['minuti_preparazione','Preparazione (minuti)'],['minuti_cottura','Cottura (minuti)'],['minuti_riposo','Riposo (minuti)']])control(label,name,'0',{number:true,required:true});
   control('Presentazione','presentazione','',{long:true});
-  control('Ingredienti: una riga per ingrediente, formato nome | quantità | unità. Per quantità a piacere: nome | | q.b.','ingredienti','',{long:true,required:true,rows:6});
+  ingredients(item.fields.ingredienti);
   control('Passaggi: uno per riga','passaggi',item.fields.preparazione,{long:true,required:true,rows:6});
   control('Allergeni verificati (uno per riga)','allergeni','',{long:true});
   control('Ho controllato gli allergeni','allergeniVerificati',false,{checkbox:true,required:true});
@@ -46,7 +62,7 @@ function readEdit(){
  const data=Object.fromEntries(new FormData(form));data.credit=data.credit==='on';
  if(selected.kind==='ricetta'){
   for(const k of ['porzioni','minuti_preparazione','minuti_cottura','minuti_riposo'])data[k]=Number(data[k]);
-  data.ingredienti=data.ingredienti.split('\n').filter(l=>l.trim()).map(l=>{const parts=l.split('|').map(s=>s.trim());if(parts.length!==3)throw Error('Indica nome, quantità e unità per ogni ingrediente');return {nome:parts[0],quantita:parts[1]===''?null:Number(parts[1].replace(',','.')),unita:parts[2]}});
+  data.ingredienti=[...form.querySelectorAll('.ingredient-row')].map(row=>{const nome=row.querySelector('.ingredient-name').value.trim(),q=row.querySelector('.ingredient-amount').value,unita=row.querySelector('.ingredient-unit').value.trim();if(!nome||!unita||(!q&&unita!=='q.b.'))throw Error('Controlla nome, quantità e unità di ogni ingrediente');return {nome,quantita:q===''?null:Number(q),unita};});
   for(const k of ['passaggi','allergeni'])data[k]=data[k].split('\n').map(s=>s.trim()).filter(Boolean);
   data.allergeniVerificati=data.allergeniVerificati==='on';
  }
